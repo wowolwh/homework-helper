@@ -12,6 +12,7 @@ from app import __version__
 from app.api import auth as auth_api
 from app.api import health as health_api
 from app.api import kid_homework as kid_homework_api
+from app.api import kid_voice as kid_voice_api
 from app.api import media as media_api
 from app.api import parent_homework as parent_homework_api
 from app.auth.security import LoginRateLimiter
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(media_api.router)
     application.include_router(parent_homework_api.router)
     application.include_router(kid_homework_api.router)
+    application.include_router(kid_voice_api.router)
     return application
 
 
