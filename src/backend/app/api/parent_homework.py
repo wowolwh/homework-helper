@@ -1,4 +1,4 @@
-"""家长端图文投喂、失败重试与作业条目 CRUD 接口。"""
+"""家长端图文投喂、失败重试、作业条目 CRUD 与二次确认接口。"""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from app.schemas.homework import (
     HomeworkItemOut,
     HomeworkItemUpsert,
     HomeworkListOut,
+    PendingHistoryOut,
     SubmissionResultOut,
 )
 from app.services import homework_service, media_service
@@ -141,6 +142,25 @@ def list_homeworks(
     return HomeworkListOut.model_validate(payload)
 
 
+@router.get(
+    "/homeworks/pending-history",
+    response_model=PendingHistoryOut,
+    summary="近期未结历史日作业提醒（waiting_confirm 置顶）",
+)
+def list_pending_history(
+    days: int = Query(
+        default=homework_service.PENDING_HISTORY_DEFAULT_DAYS,
+        ge=homework_service.PENDING_HISTORY_MIN_DAYS,
+        le=homework_service.PENDING_HISTORY_MAX_DAYS,
+        description="回溯天数，取值 1..30",
+    ),
+    _role: str = Depends(require_parent),
+) -> PendingHistoryOut:
+    with session_scope() as session:
+        payload = homework_service.list_pending_history(session, days)
+    return PendingHistoryOut.model_validate(payload)
+
+
 @router.post(
     "/homeworks",
     response_model=HomeworkItemOut,
@@ -183,6 +203,37 @@ def delete_homework(
     with session_scope() as session:
         result = homework_service.delete_homework_item(session, item_id)
     return DeleteHomeworkOut.model_validate(result)
+
+
+# --------------------------------------------------------------------------- #
+# 家长二次确认闭环（FN-003 / FN-007）
+# --------------------------------------------------------------------------- #
+@router.post(
+    "/homeworks/{item_id}/confirm",
+    response_model=HomeworkItemOut,
+    summary="家长确认完成：任意状态 → completed",
+)
+def confirm_homework(
+    item_id: int,
+    _role: str = Depends(require_parent),
+) -> HomeworkItemOut:
+    with session_scope() as session:
+        payload = homework_service.confirm_homework(session, item_id)
+    return HomeworkItemOut.model_validate(payload)
+
+
+@router.post(
+    "/homeworks/{item_id}/rework",
+    response_model=HomeworkItemOut,
+    summary="家长退回重做：任意状态 → rework 并清空孩子打卡时间",
+)
+def rework_homework(
+    item_id: int,
+    _role: str = Depends(require_parent),
+) -> HomeworkItemOut:
+    with session_scope() as session:
+        payload = homework_service.rework_homework(session, item_id)
+    return HomeworkItemOut.model_validate(payload)
 
 
 __all__ = ["router"]

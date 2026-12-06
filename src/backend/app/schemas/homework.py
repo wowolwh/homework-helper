@@ -85,6 +85,32 @@ class HomeworkListOut(BaseModel):
     items: list[HomeworkItemOut]
 
 
+class KidHomeworkSummary(BaseModel):
+    """孩子端今日看板的四态统计。"""
+
+    total: int
+    pending: int
+    rework: int
+    waiting_confirm: int
+    completed: int
+
+
+class KidHomeworkListOut(BaseModel):
+    """孩子端有效作业列表（含 30 秒静默轮询所需的增量锚点）。"""
+
+    date: str
+    latest_updated_at: str | None = None
+    summary: KidHomeworkSummary
+    items: list[HomeworkItemOut]
+
+
+class PendingHistoryOut(BaseModel):
+    """家长端近期未结历史日作业提醒。"""
+
+    days: int
+    items: list[HomeworkItemOut]
+
+
 class SubmissionResultOut(BaseModel):
     """投喂 / 重试接口统一响应。"""
 
@@ -145,9 +171,12 @@ __all__ = [
     "HomeworkMediaOut",
     "HomeworkStatus",
     "HomeworkType",
+    "KidHomeworkListOut",
+    "KidHomeworkSummary",
     "MediaFileOut",
     "MediaUploadResponse",
     "ParseStatus",
+    "PendingHistoryOut",
     "RawSubmissionOut",
     "SubmissionResultOut",
 ]
