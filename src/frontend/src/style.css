@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-slate-50 font-sans text-slate-900 antialiased;
+    background-image: radial-gradient(120% 60% at 50% -10%, #e8efff 0%, #f8fafc 55%, #f8fafc 100%);
+    background-attachment: fixed;
+  }
+
+  /* 表单控件在 iOS 上默认有内阴影与圆角，统一抹平以贴合设计 */
+  input,
+  textarea,
+  button {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl text-sm font-medium transition
+      disabled:cursor-not-allowed disabled:opacity-50
+      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2;
+  }
+
+  .btn-primary {
+    @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800;
+  }
+
+  .btn-soft {
+    @apply bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100 hover:bg-brand-100 active:bg-brand-200;
+  }
+
+  .btn-ghost {
+    @apply bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:text-slate-900;
+  }
+
+  .btn-danger {
+    @apply bg-rose-600 text-white shadow-sm hover:bg-rose-700 active:bg-rose-800;
+  }
+
+  .field {
+    @apply w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-inset ring-slate-200
+      placeholder:text-slate-400 focus:ring-2 focus:ring-brand-500;
+  }
+
+  .card {
+    @apply rounded-2xl bg-white shadow-soft ring-1 ring-slate-200/70;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset;
+  }
+
+  .link-btn {
+    @apply inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition
+      hover:bg-slate-100 hover:text-slate-900;
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

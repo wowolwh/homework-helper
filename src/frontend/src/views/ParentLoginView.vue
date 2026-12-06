@@ -1,0 +1,155 @@
+<script setup lang="ts">
+/** 家长口令登录页：调用 POST /api/auth/parent/login，成功后进入 /parent 工作台。 */
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+import { ApiError, errorMessage } from '../api/http'
+import { toast } from '../composables/useToast'
+import { session } from '../stores/session'
+import AppIcon from '../components/AppIcon.vue'
+
+const router = useRouter()
+const route = useRoute()
+
+const password = ref('')
+const showPassword = ref(false)
+const submitting = ref(false)
+const error = ref('')
+
+function redirectTarget(): string {
+  const target = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  return target.startsWith('/parent') ? target : '/parent'
+}
+
+async function submit(): Promise<void> {
+  if (submitting.value) return
+  const value = password.value.trim()
+  if (!value) {
+    error.value = '请输入家长口令'
+    return
+  }
+
+  submitting.value = true
+  error.value = ''
+  try {
+    await session.login(value)
+    toast.success('登录成功，欢迎回来')
+    await router.replace(redirectTarget())
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      error.value = '口令错误，请重新输入'
+    } else if (err instanceof ApiError && err.status === 429) {
+      error.value = '尝试次数过多，请 5 分钟后再试'
+    } else {
+      error.value = errorMessage(err)
+    }
+    password.value = ''
+  } finally {
+    submitting.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="flex min-h-screen items-center justify-center px-4 py-10">
+    <div class="grid w-full max-w-4xl overflow-hidden rounded-3xl bg-white shadow-lift ring-1 ring-slate-200/60 lg:grid-cols-2">
+      <aside class="relative hidden flex-col justify-between bg-brand-600 p-10 text-white lg:flex">
+        <div
+          class="pointer-events-none absolute inset-0 opacity-30"
+          style="
+            background-image: radial-gradient(60% 50% at 80% 10%, #93b4fd 0%, transparent 70%),
+              radial-gradient(50% 40% at 0% 90%, #1d3bd8 0%, transparent 70%);
+          "
+        />
+        <div class="relative">
+          <div class="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium">
+            <AppIcon name="sparkles" :size="14" />
+            家长端 · PG-03
+          </div>
+          <h1 class="mt-8 text-3xl font-semibold leading-tight">
+            作业小帮手<br />
+            <span class="text-white/80">把微信群里的作业，变成孩子能看懂的卡片</span>
+          </h1>
+          <ul class="mt-8 space-y-4 text-sm text-white/85">
+            <li class="flex gap-3">
+              <span class="mt-0.5 rounded-lg bg-white/15 p-1.5"><AppIcon name="clipboard" :size="16" /></span>
+              <span>Ctrl+V 混贴微信文字与截图，一键整理成结构化作业</span>
+            </li>
+            <li class="flex gap-3">
+              <span class="mt-0.5 rounded-lg bg-white/15 p-1.5"><AppIcon name="edit" :size="16" /></span>
+              <span>解析有偏差随时编辑，也能手动补录口头作业</span>
+            </li>
+            <li class="flex gap-3">
+              <span class="mt-0.5 rounded-lg bg-white/15 p-1.5"><AppIcon name="qrcode" :size="16" /></span>
+              <span>生成平板配对码，孩子打开大屏就能看到今天的作业</span>
+            </li>
+          </ul>
+        </div>
+        <p class="relative mt-10 text-xs text-white/60">孩子端独立入口 /kid，不提供任何家长管理入口。</p>
+      </aside>
+
+      <div class="p-8 sm:p-10">
+        <div class="flex items-center gap-2 lg:hidden">
+          <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+            <AppIcon name="book" :size="22" />
+          </span>
+          <div>
+            <p class="text-sm font-semibold text-slate-900">作业小帮手</p>
+            <p class="text-xs text-slate-500">家长端</p>
+          </div>
+        </div>
+
+        <div class="mt-8 lg:mt-2">
+          <h2 class="text-2xl font-semibold text-slate-900">家长口令登录</h2>
+          <p class="mt-2 text-sm leading-6 text-slate-500">
+            家长口令用于保护作业数据，仅家长本人使用。登录状态将保留 30 天。
+          </p>
+        </div>
+
+        <form class="mt-7 space-y-4" novalidate @submit.prevent="submit">
+          <div>
+            <label class="text-sm font-medium text-slate-800" for="parent-password">家长口令</label>
+            <div class="relative mt-2">
+              <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                <AppIcon name="lock" :size="18" />
+              </span>
+              <input
+                id="parent-password"
+                v-model="password"
+                :type="showPassword ? 'text' : 'password'"
+                class="field pl-10 pr-11"
+                placeholder="请输入家长口令"
+                autocomplete="current-password"
+                maxlength="64"
+                autofocus
+              />
+              <button
+                type="button"
+                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                :aria-label="showPassword ? '隐藏口令' : '显示口令'"
+                @click="showPassword = !showPassword"
+              >
+                <AppIcon :name="showPassword ? 'eye-off' : 'eye'" :size="18" />
+              </button>
+            </div>
+          </div>
+
+          <div v-if="error" class="flex items-start gap-2 rounded-xl bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
+            <AppIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
+            <span class="leading-5">{{ error }}</span>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-full py-3 text-base" :disabled="submitting">
+            <span v-if="submitting" class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+            {{ submitting ? '正在验证…' : '进入家长工作台' }}
+          </button>
+        </form>
+
+        <p class="mt-6 rounded-xl bg-slate-50 px-3.5 py-3 text-xs leading-5 text-slate-500">
+          口令由部署方在服务端 <code class="rounded bg-white px-1 py-0.5 text-[11px] text-slate-600 ring-1 ring-slate-200">PARENT_PASSWORD</code>
+          配置，忘记口令请联系部署家长端的管理员重置。
+        </p>
+      </div>
+    </div>
+  </div>
+</template>
