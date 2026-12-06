@@ -49,6 +49,29 @@ export interface HomeworkList {
   items: HomeworkItem[]
 }
 
+/** 孩子端看板的四态统计（`T2.1` 契约）。 */
+export interface KidHomeworkSummary {
+  total: number
+  pending: number
+  rework: number
+  waiting_confirm: number
+  completed: number
+}
+
+/** 孩子端有效作业列表；`latest_updated_at` 为 30 秒静默同步的增量锚点。 */
+export interface KidHomeworkList {
+  date: string
+  latest_updated_at: string | null
+  summary: KidHomeworkSummary
+  items: HomeworkItem[]
+}
+
+/** 家长端近期未结历史日作业（`T2.1` 契约）。 */
+export interface PendingHistoryList {
+  days: number
+  items: HomeworkItem[]
+}
+
 export interface RawSubmission {
   id: number
   raw_text: string | null

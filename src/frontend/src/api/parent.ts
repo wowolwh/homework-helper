@@ -7,6 +7,7 @@ import type {
   HomeworkPayload,
   MediaUploadResult,
   PairingInfo,
+  PendingHistoryList,
   SessionInfo,
   SubmissionResult,
 } from './types'
@@ -64,4 +65,19 @@ export function updateHomework(itemId: number, payload: HomeworkPayload): Promis
 
 export function deleteHomework(itemId: number): Promise<{ deleted: boolean; id: number }> {
   return deleteJson<{ deleted: boolean; id: number }>(`/parent/homeworks/${itemId}`)
+}
+
+/** 家长确认完成：任意状态 → `completed`。 */
+export function confirmHomework(itemId: number): Promise<HomeworkItem> {
+  return postJson<HomeworkItem>(`/parent/homeworks/${itemId}/confirm`)
+}
+
+/** 家长退回重做：任意状态 → `rework` 并清空孩子打卡时间。 */
+export function reworkHomework(itemId: number): Promise<HomeworkItem> {
+  return postJson<HomeworkItem>(`/parent/homeworks/${itemId}/rework`)
+}
+
+/** 过去 N 天未最终确认的历史日作业（`waiting_confirm` 置顶）。 */
+export function fetchPendingHistory(days = 7): Promise<PendingHistoryList> {
+  return getJson<PendingHistoryList>(`/parent/homeworks/pending-history?days=${days}`)
 }

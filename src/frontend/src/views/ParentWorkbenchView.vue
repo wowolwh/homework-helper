@@ -10,7 +10,15 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { ApiError, errorMessage } from '../api/http'
-import { createSubmission, deleteHomework, fetchHomeworks, retrySubmission } from '../api/parent'
+import {
+  confirmHomework,
+  createSubmission,
+  deleteHomework,
+  fetchHomeworks,
+  fetchPendingHistory,
+  retrySubmission,
+  reworkHomework,
+} from '../api/parent'
 import type {
   HomeworkItem,
   HomeworkStatus,
@@ -69,6 +77,12 @@ const pairingOpen = ref(false)
 const deleteTarget = ref<HomeworkItem | null>(null)
 const deleting = ref(false)
 
+/** 二次确认（T2.2）：待确认置顶区、近期未结历史提醒与单条操作中的乐观锁。 */
+const historyItems = ref<HomeworkItem[]>([])
+const historyOpen = ref(false)
+const historyLoading = ref(false)
+const actionId = ref<number | null>(null)
+
 /** 删除确认弹层内展示的快照，避免模板中对可空对象反复判空。 */
 const deleteSubject = computed(() => deleteTarget.value?.subject ?? '')
 const deleteTypeLabel = computed(() =>
@@ -92,6 +106,18 @@ const statusCounts = computed<Record<HomeworkStatus, number>>(() => {
   for (const item of items.value) counts[item.status] += 1
   return counts
 })
+
+/** 待家长确认的条目置顶展示（最近提交的排前面）。 */
+const waitingItems = computed(() =>
+  items.value
+    .filter((item) => item.status === 'waiting_confirm')
+    .sort((left, right) => {
+      const leftAt = left.kid_marked_at ?? left.updated_at
+      const rightAt = right.kid_marked_at ?? right.updated_at
+      if (leftAt === rightAt) return left.id - right.id
+      return leftAt < rightAt ? 1 : -1
+    }),
+)
 
 // ---------------------------------------------------------------------------
 // 作业清单
@@ -125,7 +151,63 @@ watch(selectedDate, () => {
 
 onMounted(() => {
   void loadHomeworks()
+  void loadPendingHistory()
 })
+
+// ---------------------------------------------------------------------------
+// 二次确认与近期未结历史（FN-003 / T2.2）
+// ---------------------------------------------------------------------------
+async function loadPendingHistory(): Promise<void> {
+  historyLoading.value = true
+  try {
+    const data = await fetchPendingHistory(7)
+    historyItems.value = data.items
+  } catch (err) {
+    handleFatalError(err)
+    historyItems.value = []
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+/** 就地同步列表与历史提醒，让四态统计数字立刻跟着变。 */
+function syncItem(updated: HomeworkItem): void {
+  if (items.value.some((item) => item.id === updated.id)) {
+    items.value = items.value.map((item) => (item.id === updated.id ? updated : item))
+  }
+  historyItems.value = historyItems.value.map((item) => (item.id === updated.id ? updated : item))
+}
+
+async function confirmItem(item: HomeworkItem): Promise<void> {
+  if (actionId.value !== null) return
+  actionId.value = item.id
+  try {
+    syncItem(await confirmHomework(item.id))
+    toast.success('已确认完成，孩子平板会自动同步')
+    await loadPendingHistory()
+  } catch (err) {
+    handleFatalError(err)
+    toast.error(errorMessage(err))
+  } finally {
+    actionId.value = null
+  }
+}
+
+async function reworkItem(item: HomeworkItem): Promise<void> {
+  if (actionId.value !== null) return
+  actionId.value = item.id
+  try {
+    syncItem(await reworkHomework(item.id))
+    toast.success('已退回重做，孩子平板会看到订正提醒')
+    await loadPendingHistory()
+    if (item.assigned_date !== selectedDate.value) void loadHomeworks()
+  } catch (err) {
+    handleFatalError(err)
+    toast.error(errorMessage(err))
+  } finally {
+    actionId.value = null
+  }
+}
 
 function stepDate(days: number): void {
   selectedDate.value = shiftDate(selectedDate.value, days)
@@ -656,6 +738,143 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
+          <!-- 待家长确认置顶区：女儿已在平板上点了“我做完啦” -->
+          <section
+            v-if="waitingItems.length > 0"
+            class="overflow-hidden rounded-3xl border-2 border-[#B6DFFF] bg-[#F4FAFF] shadow-card"
+          >
+            <header class="flex items-center gap-2.5 border-b-2 border-[#CDE9FF] bg-[#E3F2FF] px-4 py-3">
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#1B74D4]">
+                <AppIcon name="clock" :size="19" :stroke-width="2.4" />
+              </span>
+              <div class="min-w-0">
+                <p class="flex flex-wrap items-center gap-1.5 text-sm font-extrabold text-[#1568C0]">
+                  女儿已提交，待你确认
+                  <span class="chip bg-white px-1.5 py-0 text-[10px] text-[#1B74D4] ring-[#B6DFFF]">
+                    {{ waitingItems.length }} 项
+                  </span>
+                </p>
+                <p class="mt-0.5 text-[11px] font-medium leading-4 text-[#3D82C9]">
+                  检查没问题就点“确认完成”，需要订正就“退回重做”，孩子平板会自动同步
+                </p>
+              </div>
+            </header>
+            <ul class="divide-y-2 divide-[#E1F0FF]">
+              <li v-for="item in waitingItems" :key="item.id" class="px-4 py-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <SubjectBadge :subject="item.subject" />
+                  <span class="text-[11px] font-medium text-ink-faint">
+                    {{ typeLabel(item.homework_type) }} · 提交于 {{ formatTimestamp(item.kid_marked_at) }}
+                  </span>
+                </div>
+                <p class="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-ink">{{ item.content }}</p>
+                <div class="mt-2.5 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    class="btn btn-success px-4 py-2 text-xs"
+                    :disabled="actionId !== null"
+                    @click="confirmItem(item)"
+                  >
+                    <span
+                      v-if="actionId === item.id"
+                      class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                    />
+                    <span v-else>✅</span>
+                    确认完成
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-danger px-4 py-2 text-xs"
+                    :disabled="actionId !== null"
+                    @click="reworkItem(item)"
+                  >
+                    <span v-if="actionId !== item.id">🔄</span>
+                    退回重做
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <!-- 近期未结历史作业：可折叠轻提醒 -->
+          <section
+            v-if="historyItems.length > 0 || historyLoading"
+            class="overflow-hidden rounded-2xl border-2 border-[#F6D49B] bg-[#FFF6E4]"
+          >
+            <button
+              type="button"
+              class="flex w-full items-center gap-2 px-4 py-3 text-left transition hover:bg-[#FFEFD6]"
+              :aria-expanded="historyOpen"
+              @click="historyOpen = !historyOpen"
+            >
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-[#C76B00]">
+                <AppIcon name="alert" :size="17" :stroke-width="2.4" />
+              </span>
+              <span class="min-w-0 flex-1 text-sm font-extrabold leading-5 text-[#8E3A0E]">
+                过去 7 天还有
+                <span class="tabular-nums text-[#C92E46]">{{ historyItems.length }}</span>
+                项未确认作业
+                <span class="hidden font-medium text-[#A4611F] sm:inline">，点击展开补确认</span>
+              </span>
+              <AppIcon
+                name="chevron-right"
+                :size="16"
+                :stroke-width="2.6"
+                class="shrink-0 text-[#A4611F] transition-transform"
+                :class="historyOpen ? 'rotate-90' : ''"
+              />
+            </button>
+
+            <div v-if="historyOpen" class="border-t-2 border-[#F6D49B] bg-white/70 px-4 py-3">
+              <p v-if="historyLoading && historyItems.length === 0" class="text-xs font-medium text-ink-muted">
+                正在查看历史作业…
+              </p>
+              <ul v-else class="space-y-2.5">
+                <li
+                  v-for="item in historyItems"
+                  :key="item.id"
+                  class="rounded-2xl border-2 border-[#F6D49B]/70 bg-white px-3.5 py-3"
+                >
+                  <div class="flex flex-wrap items-center gap-2">
+                    <SubjectBadge :subject="item.subject" />
+                    <span class="chip bg-cream-200 text-ink-soft ring-cream-400">
+                      {{ monthDayLabel(item.assigned_date) }} {{ weekdayLabel(item.assigned_date) }}
+                    </span>
+                    <span class="chip" :class="statusMeta(item.status).badge">
+                      <span class="h-1.5 w-1.5 rounded-full" :class="statusMeta(item.status).dot" />
+                      {{ statusMeta(item.status).label }}
+                    </span>
+                  </div>
+                  <p class="mt-1.5 line-clamp-2 text-sm leading-6 text-ink">{{ item.content }}</p>
+                  <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      class="btn btn-success px-3.5 py-2 text-xs"
+                      :disabled="actionId !== null"
+                      @click="confirmItem(item)"
+                    >
+                      <span
+                        v-if="actionId === item.id"
+                        class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                      />
+                      <span v-else>✅</span>
+                      确认完成
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger px-3.5 py-2 text-xs"
+                      :disabled="actionId !== null"
+                      @click="reworkItem(item)"
+                    >
+                      <span v-if="actionId !== item.id">🔄</span>
+                      退回重做
+                    </button>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </section>
+
           <div v-if="listLoading" class="space-y-3">
             <div v-for="index in 3" :key="index" class="card animate-pulse px-4 py-4">
               <div class="h-5 w-24 rounded-full bg-cream-300" />
@@ -728,9 +947,36 @@ onBeforeUnmount(() => {
                 </button>
               </div>
 
-              <div class="mt-3 flex items-center justify-between gap-2 border-t-2 border-cream-200 px-4 py-2.5">
-                <span class="text-[11px] font-medium text-ink-faint">更新于 {{ formatTimestamp(item.updated_at) }}</span>
-                <div class="flex items-center gap-1">
+              <div class="mt-3 border-t-2 border-cream-200 px-4 py-2.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    v-if="item.status !== 'completed'"
+                    type="button"
+                    class="btn btn-success px-3.5 py-2 text-xs"
+                    :disabled="actionId !== null"
+                    @click="confirmItem(item)"
+                  >
+                    <span
+                      v-if="actionId === item.id"
+                      class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                    />
+                    <span v-else>✅</span>
+                    确认完成
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-danger px-3.5 py-2 text-xs"
+                    :disabled="actionId !== null"
+                    @click="reworkItem(item)"
+                  >
+                    <span v-if="actionId !== item.id">🔄</span>
+                    退回重做
+                  </button>
+                  <span class="ml-auto text-[11px] font-medium text-ink-faint">
+                    更新于 {{ formatTimestamp(item.updated_at) }}
+                  </span>
+                </div>
+                <div class="mt-2 flex items-center justify-end gap-1">
                   <button type="button" class="link-btn" @click="openEdit(item)">
                     <AppIcon name="edit" :size="14" :stroke-width="2.2" />
                     编辑

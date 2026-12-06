@@ -18,8 +18,8 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/kid',
-    name: 'kid-placeholder',
-    component: () => import('../views/KidPlaceholderView.vue'),
+    name: 'kid-home',
+    component: () => import('../views/KidHomeView.vue'),
   },
   { path: '/:pathMatch(.*)*', redirect: '/parent' },
 ]
