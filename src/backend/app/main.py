@@ -11,6 +11,8 @@ from fastapi import FastAPI
 from app import __version__
 from app.api import auth as auth_api
 from app.api import health as health_api
+from app.api import media as media_api
+from app.api import parent_homework as parent_homework_api
 from app.auth.security import LoginRateLimiter
 from app.config import Settings, get_settings
 from app.db import dispose_db, ensure_data_directories, init_db
@@ -44,6 +46,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application.include_router(health_api.router)
     application.include_router(auth_api.router)
+    application.include_router(media_api.router)
+    application.include_router(parent_homework_api.router)
     return application
 
 
