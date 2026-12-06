@@ -42,21 +42,26 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <Transition name="modal" appear>
       <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
-        <div class="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]" @click="onBackdrop" />
+        <div class="absolute inset-0 bg-[#5B4636]/40 backdrop-blur-[2px]" @click="onBackdrop" />
         <div
           role="dialog"
           aria-modal="true"
           :aria-label="title"
-          class="relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-lift ring-1 ring-slate-200/60 sm:max-h-[88vh] sm:rounded-3xl"
+          class="relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl border-2 border-cream-400 bg-cream-50 shadow-lift sm:max-h-[88vh] sm:rounded-4xl"
           :class="panelClass"
         >
-          <header class="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <header class="flex items-start justify-between gap-3 border-b-2 border-cream-300 bg-cream-100 px-5 py-4">
             <div class="min-w-0">
-              <h2 class="text-base font-semibold text-slate-900">{{ title }}</h2>
-              <p v-if="subtitle" class="mt-0.5 text-xs leading-5 text-slate-500">{{ subtitle }}</p>
+              <h2 class="text-base font-extrabold text-ink">{{ title }}</h2>
+              <p v-if="subtitle" class="mt-0.5 text-xs leading-5 text-ink-muted">{{ subtitle }}</p>
             </div>
-            <button type="button" class="btn btn-ghost h-9 w-9 shrink-0" aria-label="关闭弹层" @click="emit('close')">
-              <AppIcon name="close" :size="18" />
+            <button
+              type="button"
+              class="btn btn-ghost h-10 w-10 shrink-0 rounded-full"
+              aria-label="关闭弹层"
+              @click="emit('close')"
+            >
+              <AppIcon name="close" :size="18" :stroke-width="2.2" />
             </button>
           </header>
 
@@ -64,7 +69,7 @@ onBeforeUnmount(() => {
             <slot />
           </div>
 
-          <footer v-if="$slots.footer" class="safe-bottom border-t border-slate-100 bg-white px-5 py-3">
+          <footer v-if="$slots.footer" class="safe-bottom border-t-2 border-cream-300 bg-cream-100 px-5 py-3">
             <slot name="footer" />
           </footer>
         </div>

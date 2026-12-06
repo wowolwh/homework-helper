@@ -12,6 +12,7 @@ import { QUICK_SUBJECTS } from '../utils/format'
 import AppIcon from './AppIcon.vue'
 import BaseModal from './BaseModal.vue'
 import ImageLightbox from './ImageLightbox.vue'
+import SubjectBadge from './SubjectBadge.vue'
 
 const MAX_MEDIA = 20
 const UPLOAD_BATCH = 9
@@ -179,37 +180,38 @@ async function save(): Promise<void> {
     <form id="homework-editor" class="space-y-5" novalidate @submit.prevent="save">
       <section>
         <div class="flex items-baseline justify-between">
-          <label class="text-sm font-medium text-slate-800">科目 <span class="text-rose-500">*</span></label>
-          <span v-if="showSubjectError" class="text-xs text-rose-600">{{ subjectError }}</span>
+          <label class="text-sm font-bold text-ink-soft">科目 <span class="text-berry-600">*</span></label>
+          <span v-if="showSubjectError" class="text-xs font-medium text-berry-700">{{ subjectError }}</span>
         </div>
-        <div class="mt-2 flex flex-wrap gap-2">
+        <div class="mt-2.5 flex flex-wrap gap-2">
           <button
             v-for="name in QUICK_SUBJECTS"
             :key="name"
             type="button"
-            class="chip px-3 py-1.5 text-sm transition"
+            class="rounded-full transition"
             :class="
               !customMode && subject === name
-                ? 'bg-brand-600 text-white ring-brand-600'
-                : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
+                ? 'ring-2 ring-brand-400 ring-offset-2 ring-offset-cream-50'
+                : 'ring-0'
             "
             @click="selectQuick(name)"
           >
-            {{ name }}
+            <SubjectBadge :subject="name" size="md" />
           </button>
           <button
             type="button"
-            class="chip px-3 py-1.5 text-sm transition"
-            :class="customMode ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'"
+            class="chip border-2 border-cream-400 bg-cream-100 px-3 py-1.5 text-sm text-ink-soft transition hover:bg-cream-200"
+            :class="customMode ? 'ring-2 ring-brand-400 ring-offset-2 ring-offset-cream-50' : 'ring-0'"
             @click="enableCustom"
           >
+            <AppIcon name="edit" :size="14" :stroke-width="2.2" />
             自定义
           </button>
         </div>
         <input
           v-if="customMode"
           v-model="customSubject"
-          class="field mt-2"
+          class="field mt-2.5"
           type="text"
           maxlength="50"
           placeholder="输入科目名称，如 书法 / 劳动 / 科学实验"
@@ -219,10 +221,10 @@ async function save(): Promise<void> {
 
       <section>
         <div class="flex items-baseline justify-between">
-          <label class="text-sm font-medium text-slate-800" for="homework-content">
-            作业内容 <span class="text-rose-500">*</span>
+          <label class="text-sm font-bold text-ink-soft" for="homework-content">
+            作业内容 <span class="text-berry-600">*</span>
           </label>
-          <span class="text-xs text-slate-400">{{ content.length }} / 2000</span>
+          <span class="text-xs font-medium text-ink-faint">{{ content.length }} / 2000</span>
         </div>
         <textarea
           id="homework-content"
@@ -231,22 +233,22 @@ async function save(): Promise<void> {
           maxlength="2000"
           placeholder="例如：背诵《静夜思》并默写生字，家长签字"
         />
-        <p v-if="showContentError" class="mt-1 text-xs text-rose-600">{{ contentError }}</p>
+        <p v-if="showContentError" class="mt-1 text-xs font-medium text-berry-700">{{ contentError }}</p>
       </section>
 
       <section class="grid gap-4 sm:grid-cols-2">
         <div>
-          <span class="text-sm font-medium text-slate-800">作业类型</span>
-          <div class="mt-2 flex rounded-xl bg-slate-100 p-1">
+          <span class="text-sm font-bold text-ink-soft">作业类型</span>
+          <div class="mt-2 flex rounded-full border-2 border-cream-400 bg-cream-100 p-1">
             <button
               v-for="option in TYPE_OPTIONS"
               :key="option.value"
               type="button"
-              class="flex-1 rounded-lg px-3 py-2 text-sm font-medium transition"
+              class="flex-1 rounded-full px-3 py-1.5 text-sm font-bold transition"
               :class="
                 homeworkType === option.value
                   ? 'bg-white text-brand-700 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
+                  : 'text-ink-muted hover:text-ink'
               "
               @click="homeworkType = option.value"
             >
@@ -257,27 +259,27 @@ async function save(): Promise<void> {
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="text-sm font-medium text-slate-800" for="assigned-date">布置日期</label>
+            <label class="text-sm font-bold text-ink-soft" for="assigned-date">布置日期</label>
             <input id="assigned-date" v-model="assignedDate" class="field mt-2" type="date" />
           </div>
           <div>
-            <label class="text-sm font-medium text-slate-800" for="due-date">截止日期</label>
+            <label class="text-sm font-bold text-ink-soft" for="due-date">截止日期</label>
             <input id="due-date" v-model="dueDate" class="field mt-2" type="date" :min="assignedDate" />
           </div>
         </div>
-        <p v-if="dateError" class="text-xs text-rose-600 sm:col-span-2">{{ dateError }}</p>
+        <p v-if="dateError" class="text-xs font-medium text-berry-700 sm:col-span-2">{{ dateError }}</p>
       </section>
 
       <section>
         <div class="flex items-baseline justify-between">
-          <span class="text-sm font-medium text-slate-800">配图</span>
-          <span class="text-xs text-slate-400">{{ media.length }} / {{ MAX_MEDIA }} 张</span>
+          <span class="text-sm font-bold text-ink-soft">配图</span>
+          <span class="text-xs font-medium text-ink-faint">{{ media.length }} / {{ MAX_MEDIA }} 张</span>
         </div>
-        <div class="mt-2 flex flex-wrap gap-2.5">
+        <div class="mt-2.5 flex flex-wrap gap-2.5">
           <div v-for="(file, index) in media" :key="file.id" class="group relative h-20 w-20">
             <button
               type="button"
-              class="h-full w-full overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:ring-brand-300"
+              class="h-full w-full overflow-hidden rounded-2xl border-2 border-cream-400 transition hover:border-brand-300"
               :aria-label="`查看 ${file.original_name}`"
               @click="lightboxIndex = index"
             >
@@ -285,7 +287,7 @@ async function save(): Promise<void> {
             </button>
             <button
               type="button"
-              class="absolute -right-1.5 -top-1.5 rounded-full bg-slate-900 p-1 text-white shadow-md transition hover:bg-rose-600"
+              class="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-berry-500 text-white shadow-md transition hover:bg-berry-700"
               aria-label="移除这张图片"
               @click="removeMedia(file.id)"
             >
@@ -295,28 +297,28 @@ async function save(): Promise<void> {
 
           <button
             type="button"
-            class="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 text-slate-400 transition hover:border-brand-400 hover:text-brand-600 disabled:opacity-60"
+            class="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-cream-400 bg-cream-100/70 text-ink-faint transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-600 disabled:opacity-60"
             :disabled="uploading || media.length >= MAX_MEDIA"
             @click="openFilePicker"
           >
-            <span v-if="uploading" class="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-brand-600" />
-            <AppIcon v-else name="plus" :size="20" />
-            <span class="text-[11px]">{{ uploading ? '上传中' : '添加图片' }}</span>
+            <span v-if="uploading" class="h-5 w-5 animate-spin rounded-full border-[3px] border-cream-300 border-t-brand-500" />
+            <AppIcon v-else name="plus" :size="20" :stroke-width="2.4" />
+            <span class="text-[11px] font-bold">{{ uploading ? '上传中' : '添加图片' }}</span>
           </button>
         </div>
-        <p class="mt-2 text-xs text-slate-400">支持 JPG / PNG / WEBP / GIF，单张不超过 10MB；点击缩略图可看原图。</p>
+        <p class="mt-2 text-xs font-medium text-ink-faint">支持 JPG / PNG / WEBP / GIF，单张不超过 10MB；点击缩略图可看原图。</p>
         <input ref="fileInput" type="file" class="hidden" accept="image/*" multiple @change="onFileChange" />
       </section>
 
-      <div v-if="error" class="flex items-start gap-2 rounded-xl bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
-        <AppIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
+      <div v-if="error" class="flex items-start gap-2 rounded-2xl border-2 border-berry-500/40 bg-berry-50 px-3.5 py-3 text-sm font-medium text-[#B22C40]">
+        <AppIcon name="alert" :size="18" :stroke-width="2.2" class="mt-0.5 shrink-0" />
         <span class="leading-5">{{ error }}</span>
       </div>
     </form>
 
     <template #footer>
       <div class="flex items-center justify-between gap-3">
-        <p class="hidden text-xs text-slate-400 sm:block">带 <span class="text-rose-500">*</span> 为必填项</p>
+        <p class="hidden text-xs font-medium text-ink-faint sm:block">带 <span class="text-berry-600">*</span> 为必填项</p>
         <div class="flex flex-1 justify-end gap-2">
           <button type="button" class="btn btn-ghost px-4 py-2.5" @click="emit('close')">取消</button>
           <button type="submit" form="homework-editor" class="btn btn-primary px-5 py-2.5" :disabled="saving">

@@ -8,6 +8,7 @@ import { errorMessage } from '../api/http'
 import { toast } from '../composables/useToast'
 import AppIcon from './AppIcon.vue'
 import BaseModal from './BaseModal.vue'
+import MascotStar from './MascotStar.vue'
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -23,7 +24,7 @@ async function renderQr(text: string): Promise<void> {
     margin: 1,
     width: 512,
     errorCorrectionLevel: 'M',
-    color: { dark: '#0f172a', light: '#ffffff' },
+    color: { dark: '#3B2F2F', light: '#FFFFFF' },
   })
 }
 
@@ -93,44 +94,45 @@ onMounted(loadPairing)
     size="md"
     @close="emit('close')"
   >
-    <div v-if="loading" class="flex flex-col items-center gap-3 py-10">
-      <span class="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand-600" />
-      <p class="text-sm text-slate-500">正在获取配对信息…</p>
+    <div v-if="loading" class="flex flex-col items-center gap-2 py-8">
+      <MascotStar mood="thinking" :size="104" />
+      <span class="h-7 w-7 animate-spin rounded-full border-[3px] border-cream-300 border-t-brand-500" />
+      <p class="text-sm font-medium text-ink-muted">正在获取配对信息…</p>
     </div>
 
-    <div v-else-if="error" class="flex flex-col items-center gap-3 rounded-2xl bg-rose-50 px-4 py-8 text-center">
-      <AppIcon name="alert" :size="26" class="text-rose-500" />
-      <p class="text-sm text-rose-700">{{ error }}</p>
+    <div v-else-if="error" class="flex flex-col items-center gap-3 rounded-2xl border-2 border-berry-500/35 bg-berry-50 px-4 py-8 text-center">
+      <AppIcon name="alert" :size="26" :stroke-width="2.2" class="text-berry-600" />
+      <p class="text-sm font-medium text-[#B22C40]">{{ error }}</p>
       <button type="button" class="btn btn-ghost px-4 py-2" @click="loadPairing">
-        <AppIcon name="refresh" :size="16" />
+        <AppIcon name="refresh" :size="16" :stroke-width="2.2" />
         重新获取
       </button>
     </div>
 
     <div v-else class="flex flex-col items-center gap-5">
-      <div class="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+      <div class="rounded-3xl border-2 border-cream-400 bg-white p-3 shadow-card">
         <img :src="qrDataUrl" alt="平板配对二维码" class="h-56 w-56 sm:h-64 sm:w-64" />
       </div>
 
       <div class="w-full space-y-2">
-        <label class="text-xs font-medium text-slate-500" for="pairing-link">完整配对链接</label>
+        <label class="text-xs font-bold text-ink-muted" for="pairing-link">完整配对链接</label>
         <div class="flex flex-col gap-2 sm:flex-row">
           <input id="pairing-link" :value="pairingUrl" class="field flex-1 font-mono text-xs" readonly />
           <button
             type="button"
             class="btn px-4 py-2.5"
-            :class="copied ? 'bg-emerald-600 text-white' : 'btn-soft'"
+            :class="copied ? 'btn-success' : 'btn-sky'"
             @click="copyLink"
           >
-            <AppIcon :name="copied ? 'check' : 'copy'" :size="16" />
+            <AppIcon :name="copied ? 'check' : 'copy'" :size="16" :stroke-width="2.4" />
             {{ copied ? '已复制' : '复制链接' }}
           </button>
         </div>
       </div>
 
-      <div class="w-full rounded-xl bg-slate-50 px-3.5 py-3 text-xs text-slate-500">
-        <p class="font-medium text-slate-600">配对口令</p>
-        <p class="mt-1 break-all font-mono text-[11px] text-slate-500">{{ token }}</p>
+      <div class="w-full rounded-2xl border-2 border-cream-300 bg-cream-100 px-3.5 py-3 text-xs font-medium text-ink-muted">
+        <p class="font-bold text-ink-soft">配对口令</p>
+        <p class="mt-1 break-all font-mono text-[11px] text-ink-muted">{{ token }}</p>
         <p class="mt-2 leading-5">
           在平板浏览器地址栏输入上述链接后，平板会自动记住 365 天配对状态；请勿把该链接发给他人。
         </p>
@@ -139,7 +141,7 @@ onMounted(loadPairing)
 
     <template #footer>
       <div class="flex justify-end">
-        <button type="button" class="btn btn-ghost px-5 py-2.5" @click="emit('close')">完成</button>
+        <button type="button" class="btn btn-primary px-5 py-2.5" @click="emit('close')">完成</button>
       </div>
     </template>
   </BaseModal>
