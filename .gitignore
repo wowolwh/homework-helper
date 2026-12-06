@@ -1,0 +1,90 @@
+# ==========================================
+# 1. 密码、密钥与敏感配置
+# ==========================================
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*secret*
+*secrets*
+*credential*
+*credentials*
+config.local.*
+settings.local.*
+
+# ==========================================
+# 2. 真实用户数据、本地数据库与上传媒体
+# ==========================================
+data/
+user_data/
+uploads/
+storage/
+media/
+recordings/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# ==========================================
+# 3. 依赖目录与包管理缓存
+# ==========================================
+# Node.js / Frontend
+node_modules/
+.pnpm-store/
+.npm/
+.yarn/
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.Python
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ==========================================
+# 4. 构建产物与测试覆盖率输出
+# ==========================================
+dist/
+build/
+out/
+.next/
+.nuxt/
+.output/
+.vercel/
+.wrangler/
+coverage/
+htmlcov/
+.coverage
+*.egg-info/
+
+# ==========================================
+# 5. 日志、临时文件与系统/编辑器杂项
+# ==========================================
+*.log
+logs/
+tmp/
+temp/
+.tmp/
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
