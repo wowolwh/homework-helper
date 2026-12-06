@@ -24,6 +24,7 @@ homework-helper/        # 统一 Git 仓库根目录（主分支 main，远端 G
   - [用户故事与优先级](./docs/facts/user-stories.md)：已确认的双角色用户故事（`US-001`～`US-010`）及 P0—P2 优先级划分
   - [产品功能清单](./docs/facts/product-functions.md)：已确认的产品功能（`FN-001`～`FN-011`）及首版/后续阶段划分
   - [页面结构与关键使用路径](./docs/facts/page-structure.md)：已确认的双端页面结构（`PG-01`～`PG-06`）、权限异常规则与关键路径（`PATH-01`～`PATH-03`）
+  - [UI 视觉与童趣卡通设计规范](./docs/facts/ui-design.md)：全端统一的“数感星球 × 希沃平板”暖萌卡通色板、3D 果冻质感与小星球吉祥物规范
   - [技术方案与整体架构](./docs/facts/technical-solution.md)：已确认的技术选型、部署鉴权架构、`src/` 目录职责与核心数据流
   - [数据库结构设计](./docs/facts/database-schema.md)：已确认的 SQLite 存储配置、表结构（4 张核心表）、约束索引与事务边界
 - **开发任务规格（SPEC）**：参见 [`docs/Spec/`](./docs/Spec/)
