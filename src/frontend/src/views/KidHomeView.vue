@@ -3,7 +3,8 @@
  * PG-01 孩子作业互动主页（数感星球 × 希沃平板 80% 高卡通浓度）。
  *
  * 职责：平板首次配对 Token 激活、今日作业大卡片浏览、PG-02 原图全屏查看、
- *      3D 果冻“我做完啦”打卡与误点撤回、30 秒静默同步 + 焦点刷新。
+ *      3D 果冻“我做完啦”打卡与误点撤回、30 秒静默同步 + 焦点刷新，
+ *      以及 T3.2 的“🔊 读给我听”单条点读与大麦克风语音问答（命中卡片高亮定位）。
  * 红线：本页不渲染任何跳往 /parent 的入口，也不渲染编辑/删除/家长确认按钮。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -13,22 +14,42 @@ import { ApiError, errorMessage } from '../api/http'
 import {
   activateKid,
   fetchKidHomeworks,
+  homeworkTtsUrl,
   markHomeworkDone,
   unmarkHomework,
 } from '../api/kid'
-import type { HomeworkItem, HomeworkStatus, LightboxImage, MediaFile } from '../api/types'
+import type {
+  HomeworkItem,
+  HomeworkStatus,
+  LightboxImage,
+  MediaFile,
+  VoiceAskResult,
+} from '../api/types'
 import AppIcon from '../components/AppIcon.vue'
 import ImageLightbox from '../components/ImageLightbox.vue'
 import MascotStar from '../components/MascotStar.vue'
 import SubjectBadge from '../components/SubjectBadge.vue'
+import VoiceRecorderBar from '../components/VoiceRecorderBar.vue'
 import { toast } from '../composables/useToast'
 import { session } from '../stores/session'
 import { monthDayLabel, weekdayLabel } from '../utils/date'
 import { typeLabel } from '../utils/format'
+import { isPlaying, stopPlayback, toggleTts } from '../utils/speech'
 
 const SYNC_INTERVAL_MS = 30_000
+/** 语音问答命中卡片的橙框高亮持续时长（下次提问会立即覆盖）。 */
+const HIGHLIGHT_MS = 8_000
 
 type Phase = 'activating' | 'activate-failed' | 'unpaired' | 'ready'
+
+/** PG-02 入参：图片集合 + 该条作业的点读参数（同一条作业的多图共用一份朗读文本）。 */
+interface LightboxState {
+  images: LightboxImage[]
+  index: number
+  caption: string
+  ttsUrl: string
+  speakText: string
+}
 
 interface StatusStyle {
   /** 卡片描边（比状态底色深一档，强化卡通描边感） */
@@ -75,11 +96,14 @@ const activateError = ref('')
 const refreshing = ref(false)
 const busyId = ref<number | null>(null)
 const syncedAt = ref<Date | null>(null)
-const lightbox = ref<{ images: LightboxImage[]; index: number; caption: string } | null>(null)
+const lightbox = ref<LightboxState | null>(null)
+/** 语音问答命中的作业卡片（阳光橙高亮 + 自动滚动定位）。 */
+const highlightIds = ref<number[]>([])
 
 /** 轮询增量锚点：后端 `latest_updated_at` 不变就跳过渲染，避免列表闪烁。 */
 let stamp: string | null = null
 let timer: ReturnType<typeof setInterval> | null = null
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
 const dateLabel = computed(() => {
   const value = listDate.value
@@ -141,6 +165,49 @@ function isDueSoon(item: HomeworkItem): boolean {
   if (item.homework_type !== 'weekly' || item.status === 'completed') return false
   const today = listDate.value
   return Boolean(today) && item.due_date <= today
+}
+
+/** 与后端 `voice_service.reading_text_for_item` 完全一致的朗读文本（降级兜底用）。 */
+function readingTextFor(item: HomeworkItem): string {
+  return `${item.subject}作业：${item.content}`
+}
+
+function speakingItem(itemId: number): boolean {
+  return isPlaying(`item-${itemId}`)
+}
+
+/** 单条点读：再次点击同一条即停止（`utils/speech` 内部互斥）。 */
+function speakHomework(item: HomeworkItem): void {
+  void toggleTts(`item-${item.id}`, homeworkTtsUrl(item.id), readingTextFor(item))
+}
+
+function clearHighlight(): void {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
+  highlightIds.value = []
+}
+
+/** 语音问答回来：高亮命中的作业卡片，并平滑滚动到第一张。 */
+function onVoiceAnswered(result: VoiceAskResult): void {
+  const ids = result.matched_item_ids.filter((id) => items.value.some((item) => item.id === id))
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
+  highlightIds.value = ids
+  if (ids.length === 0) return
+
+  highlightTimer = setTimeout(() => {
+    highlightTimer = null
+    highlightIds.value = []
+  }, HIGHLIGHT_MS)
+
+  const target = ids[0]
+  requestAnimationFrame(() => {
+    document.getElementById(`hw-card-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  })
 }
 
 function replaceItem(updated: HomeworkItem): void {
@@ -278,7 +345,13 @@ async function undoDone(item: HomeworkItem): Promise<void> {
 function openLightbox(item: HomeworkItem, index: number): void {
   const images = mediaOf(item)
   if (images.length === 0) return
-  lightbox.value = { images, index, caption: `${item.subject} · ${typeLabel(item.homework_type)}` }
+  lightbox.value = {
+    images,
+    index,
+    caption: `${item.subject} · ${typeLabel(item.homework_type)}`,
+    ttsUrl: homeworkTtsUrl(item.id),
+    speakText: readingTextFor(item),
+  }
 }
 
 onMounted(() => {
@@ -288,6 +361,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopPolling()
+  clearHighlight()
+  // 离开页面时收掉仍在播的点读/问答音频
+  stopPlayback()
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
@@ -424,6 +500,9 @@ onBeforeUnmount(() => {
 
       <!-- 正式看板 -->
       <template v-else>
+        <!-- T3.2：大麦克风语音问答（想了半天不知道怎么写，就问小星仔） -->
+        <VoiceRecorderBar @answered="onVoiceAnswered" />
+
         <section
           v-if="total === 0"
           class="mx-auto mt-4 flex max-w-2xl flex-col items-center rounded-[2rem] border-[3px] border-cream-300 bg-cream-50 px-6 py-14 text-center shadow-lift"
@@ -447,9 +526,10 @@ onBeforeUnmount(() => {
         <main v-else class="mt-4 grid items-start gap-4 lg:grid-cols-2">
           <article
             v-for="item in items"
+            :id="`hw-card-${item.id}`"
             :key="item.id"
-            class="relative flex flex-col overflow-hidden rounded-[1.75rem] border-[3px] bg-white shadow-lift"
-            :class="statusStyle(item.status).border"
+            class="relative flex flex-col overflow-hidden rounded-[1.75rem] border-[3px] bg-white shadow-lift transition-shadow duration-300"
+            :class="[statusStyle(item.status).border, highlightIds.includes(item.id) ? 'hw-hit' : '']"
           >
             <!-- 状态色顶角糖果 -->
             <span
@@ -469,6 +549,18 @@ onBeforeUnmount(() => {
               <span v-else class="chip bg-cream-100 text-ink-faint ring-cream-300">
                 截止 {{ monthDayLabel(item.due_date) }}
               </span>
+
+              <!-- T3.2 单条点读小喇叭：播放中切换为“⏹ 停止” -->
+              <button
+                type="button"
+                class="btn btn-sky ml-auto shrink-0 rounded-full border-b-[5px] px-3 py-1.5 text-xs sm:text-sm"
+                :class="speakingItem(item.id) ? 'speaking' : ''"
+                :aria-label="speakingItem(item.id) ? `停止朗读${item.subject}作业` : `读给我听${item.subject}作业`"
+                @click="speakHomework(item)"
+              >
+                <span class="text-sm" aria-hidden="true">{{ speakingItem(item.id) ? '⏹' : '🔊' }}</span>
+                {{ speakingItem(item.id) ? '停止' : '读给我听' }}
+              </button>
             </div>
 
             <p class="relative whitespace-pre-wrap px-4 pt-3 text-lg font-bold leading-8 text-ink sm:text-xl">
@@ -566,6 +658,8 @@ onBeforeUnmount(() => {
       :images="lightbox.images"
       :initial-index="lightbox.index"
       :caption="lightbox.caption"
+      :tts-url="lightbox.ttsUrl"
+      :speak-text="lightbox.speakText"
       @close="lightbox = null"
     />
   </div>
@@ -625,9 +719,45 @@ onBeforeUnmount(() => {
   }
 }
 
+/* T3.2：语音问答命中的卡片橙框高亮（用 box-shadow 描边，不改变布局、卡片不跳动） */
+.hw-hit {
+  box-shadow: 0 0 0 5px rgba(255, 138, 43, 0.55), 0 0 26px 6px rgba(255, 138, 43, 0.3),
+    0 4px 0 rgba(245, 180, 100, 0.18);
+  animation: kid-hit 1.5s ease-in-out infinite;
+}
+
+/* 卡片小喇叭正在朗读时的轻微呼吸 */
+.speaking {
+  animation: kid-speak 1.1s ease-in-out infinite;
+}
+
+@keyframes kid-hit {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px rgba(255, 138, 43, 0.45), 0 0 20px 4px rgba(255, 138, 43, 0.24),
+      0 4px 0 rgba(245, 180, 100, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(255, 138, 43, 0.62), 0 0 30px 8px rgba(255, 138, 43, 0.36),
+      0 4px 0 rgba(245, 180, 100, 0.18);
+  }
+}
+
+@keyframes kid-speak {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kid-cloud,
-  .kid-spark {
+  .kid-spark,
+  .hw-hit,
+  .speaking {
     animation: none;
   }
 }

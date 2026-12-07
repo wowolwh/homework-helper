@@ -5,10 +5,13 @@
  * 孩子端（M2）与家长端共用：只依赖 `{id, url, original_name}` 这一最小结构，
  * 因此对 `MediaFile` / `HomeworkMedia` 均可直接传入。
  * 交互：全屏遮罩、放大/缩小、多图左右切换、超大关闭按钮，并支持 ESC / ←→ / +- 快捷键。
+ * T3.2：可选传入 `ttsUrl` / `speakText` 时在底部工具栏显示“🔊 再听一遍”点读按钮；
+ *        家长端不传则完全不渲染，保持零破坏兼容。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import type { LightboxImage } from '../api/types'
+import { isPlaying, stopPlayback, toggleTts } from '../utils/speech'
 import AppIcon from './AppIcon.vue'
 
 const props = withDefaults(
@@ -16,11 +19,18 @@ const props = withDefaults(
     images: LightboxImage[]
     initialIndex?: number
     caption?: string
+    /** 单条点读音频地址（如 `/api/kid/homeworks/12/tts`） */
+    ttsUrl?: string
+    /** 云端 TTS 不可用时的本地朗读兜底文本 */
+    speakText?: string
   }>(),
-  { initialIndex: 0, caption: '' },
+  { initialIndex: 0, caption: '', ttsUrl: '', speakText: '' },
 )
 
 const emit = defineEmits<{ close: [] }>()
+
+/** 大图点读的全局播放标识（与卡片 `item-*`、问答 `qa-answer` 互斥）。 */
+const SPEAK_KEY = 'lightbox'
 
 const MIN_SCALE = 1
 const MAX_SCALE = 4
@@ -43,6 +53,13 @@ const loaded = ref(false)
 
 const current = computed<LightboxImage | null>(() => props.images[index.value] ?? null)
 const zoomed = computed(() => scale.value > MIN_SCALE)
+/** 是否提供点读能力（孩子端传参才出现按钮） */
+const canSpeak = computed(() => Boolean(props.ttsUrl || props.speakText))
+const speaking = computed(() => isPlaying(SPEAK_KEY))
+
+function toggleSpeak(): void {
+  void toggleTts(SPEAK_KEY, props.ttsUrl, props.speakText)
+}
 
 watch(total, (next) => {
   if (index.value > next - 1) index.value = Math.max(0, next - 1)
@@ -153,6 +170,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.body.style.overflow = previousOverflow
   window.removeEventListener('keydown', onKeydown)
+  // 关闭大图时收掉本层的点读音频，避免退出后仍在响
+  if (isPlaying(SPEAK_KEY)) stopPlayback()
 })
 </script>
 
@@ -262,6 +281,18 @@ onBeforeUnmount(() => {
             @click="zoomIn"
           >
             <AppIcon name="zoom-in" :size="20" />
+          </button>
+
+          <!-- 孩子端单条点读：家长端不传 ttsUrl/speakText 时不渲染（零破坏兼容） -->
+          <button
+            v-if="canSpeak"
+            type="button"
+            class="btn btn-sky ml-1 rounded-full border-b-[5px] px-4 py-2 text-sm font-extrabold"
+            :aria-label="speaking ? '停止朗读' : '再听一遍作业内容'"
+            @click="toggleSpeak"
+          >
+            <span class="text-base" aria-hidden="true">{{ speaking ? '⏹' : '🔊' }}</span>
+            {{ speaking ? '停止' : '再听一遍' }}
           </button>
         </div>
 
