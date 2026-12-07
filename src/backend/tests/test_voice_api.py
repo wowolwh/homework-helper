@@ -19,9 +19,11 @@ import io
 import wave
 from datetime import datetime, timedelta
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.ai import voice_providers as voice_providers_module
 from app.ai.voice_base import (
     EMPTY_HOMEWORK_ANSWER,
     UNRECOGNIZED_ANSWER,
@@ -644,3 +646,202 @@ def test_voice_ai_module_has_no_hardcoded_credentials() -> None:
         "dashscope.aliyuncs.com/compatible-mode",
     ):
         assert forbidden not in source, f"语音适配层出现了硬编码内容: {forbidden}"
+
+
+# --------------------------------------------------------------------------- #
+# T4.2：视觉/问答与语音（ASR/TTS）服务商分拆配置
+# --------------------------------------------------------------------------- #
+def _install_capturing_http(monkeypatch) -> list[dict]:
+    """用假 httpx.AsyncClient 捕获真实发出的请求（URL / 头 / 载荷）。"""
+    captured: list[dict] = []
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs) -> None:
+            self._args = args
+            self._kwargs = kwargs
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> bool:
+            return False
+
+        async def post(self, url: str, **kwargs):
+            captured.append(
+                {
+                    "url": url,
+                    "headers": dict(kwargs.get("headers") or {}),
+                    "json": kwargs.get("json"),
+                    "data": kwargs.get("data"),
+                }
+            )
+            if url.endswith("/audio/transcriptions"):
+                return httpx.Response(200, json={"text": "今天语文作业是什么？"})
+            if url.endswith("/audio/speech"):
+                return httpx.Response(200, content=b"ID3-mock-mp3")
+            if url.endswith("/chat/completions"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": (
+                                        '{"answer_text": "今天语文有 1 项作业哦",'
+                                        ' "matched_item_ids": [1]}'
+                                    )
+                                }
+                            }
+                        ]
+                    },
+                )
+            return httpx.Response(404)
+
+    monkeypatch.setattr(
+        voice_providers_module.httpx, "AsyncClient", _FakeAsyncClient
+    )
+    return captured
+
+
+def _split_voice_settings(tmp_path, **overrides) -> Settings:
+    payload = {
+        "app_env": "test",
+        "data_dir": tmp_path / "data",
+        "ai_provider": "openai_compatible",
+        "ai_api_key": "main-key",
+        "ai_base_url": "https://main.example/v1",
+        "ai_voice_api_key": "voice-key",
+        "ai_voice_base_url": "https://voice.example/v1",
+        "ai_chat_model": "chat-model",
+        "ai_asr_model": "asr-model",
+        "ai_tts_model": "tts-model",
+        "ai_tts_voice": "tts-voice",
+    }
+    payload.update(overrides)
+    return Settings(**payload)
+
+
+def test_effective_voice_config_falls_back_to_primary(tmp_path) -> None:
+    settings = _split_voice_settings(
+        tmp_path,
+        ai_api_key=" main-key ",
+        ai_base_url=" https://main.example/v1/ ",
+        ai_voice_api_key="",
+        ai_voice_base_url="",
+    )
+    assert settings.effective_voice_api_key == "main-key"
+    assert settings.effective_voice_base_url == "https://main.example/v1/"
+
+    # 纯空白同样视为“留空”，回退主配置
+    whitespace = _split_voice_settings(
+        tmp_path,
+        ai_api_key="main-key",
+        ai_base_url="https://main.example/v1",
+        ai_voice_api_key="   ",
+        ai_voice_base_url="  ",
+    )
+    assert whitespace.effective_voice_api_key == "main-key"
+    assert whitespace.effective_voice_base_url == "https://main.example/v1"
+
+    # 只配置了语音 Base URL（如免费 ASR 网关），Key 仍可单独回退
+    mixed = _split_voice_settings(
+        tmp_path,
+        ai_voice_base_url="https://voice.example/v1",
+        ai_voice_api_key="",
+    )
+    assert mixed.effective_voice_base_url == "https://voice.example/v1"
+    assert mixed.effective_voice_api_key == "main-key"
+
+
+def test_effective_voice_config_prefers_explicit_values(tmp_path) -> None:
+    settings = _split_voice_settings(
+        tmp_path,
+        ai_api_key="main-key",
+        ai_base_url="https://main.example/v1",
+        ai_voice_api_key=" voice-key ",
+        ai_voice_base_url=" https://voice.example/v1/ ",
+    )
+    assert settings.effective_voice_api_key == "voice-key"
+    assert settings.effective_voice_base_url == "https://voice.example/v1/"
+
+
+def test_voice_split_routes_asr_tts_to_voice_and_qa_to_primary(
+    tmp_path, monkeypatch
+) -> None:
+    captured = _install_capturing_http(monkeypatch)
+    provider = build_voice_provider(_split_voice_settings(tmp_path))
+
+    text = asyncio.run(
+        provider.asr.transcribe(
+            b"audio-bytes", mime_type="audio/wav", filename="ask.wav"
+        )
+    )
+    assert text == "今天语文作业是什么？"
+
+    audio = asyncio.run(provider.tts.synthesize("你好"))
+    assert audio == b"ID3-mock-mp3"
+
+    qa = asyncio.run(
+        provider.qa.answer(
+            "今天语文作业是什么？",
+            [HomeworkBrief(1, "语文", "朗读课文", "pending", "daily", "2026-12-07")],
+        )
+    )
+    assert qa.matched_item_ids == [1]
+
+    assert [call["url"] for call in captured] == [
+        "https://voice.example/v1/audio/transcriptions",
+        "https://voice.example/v1/audio/speech",
+        "https://main.example/v1/chat/completions",
+    ]
+    # ASR / TTS 使用语音独立 Key，QA 使用主 Key
+    assert captured[0]["headers"]["Authorization"] == "Bearer voice-key"
+    assert captured[1]["headers"]["Authorization"] == "Bearer voice-key"
+    assert captured[2]["headers"]["Authorization"] == "Bearer main-key"
+
+    # 模型名同样按各自配置注入，未发生串用
+    assert captured[0]["data"]["model"] == "asr-model"
+    assert captured[1]["json"]["model"] == "tts-model"
+    assert captured[1]["json"]["voice"] == "tts-voice"
+    assert captured[1]["json"]["input"] == "你好"
+    assert captured[2]["json"]["model"] == "chat-model"
+
+
+def test_voice_config_falls_back_to_primary_endpoint_when_voice_blank(
+    tmp_path, monkeypatch
+) -> None:
+    captured = _install_capturing_http(monkeypatch)
+    provider = build_voice_provider(
+        _split_voice_settings(
+            tmp_path, ai_voice_api_key="", ai_voice_base_url=""
+        )
+    )
+
+    asyncio.run(
+        provider.asr.transcribe(
+            b"audio-bytes", mime_type="audio/wav", filename="ask.wav"
+        )
+    )
+    asyncio.run(provider.tts.synthesize("你好"))
+
+    assert [call["url"] for call in captured] == [
+        "https://main.example/v1/audio/transcriptions",
+        "https://main.example/v1/audio/speech",
+    ]
+    assert (
+        captured[0]["headers"]["Authorization"] == "Bearer main-key"
+    )
+    assert (
+        captured[1]["headers"]["Authorization"] == "Bearer main-key"
+    )
+
+
+def test_env_example_declares_voice_split_keys() -> None:
+    from pathlib import Path
+
+    content = (
+        Path(__file__).resolve().parents[2] / ".env.example"
+    ).read_text(encoding="utf-8")
+    assert "AI_VOICE_BASE_URL=" in content
+    assert "AI_VOICE_API_KEY=" in content
+    assert "留空自动复用" in content

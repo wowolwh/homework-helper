@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     ai_tts_model: str = "cosyvoice-v2"
     ai_tts_voice: str = "longxiaochun"
 
+    # ---------- 语音（ASR/TTS）独立服务商（可选，留空自动回退主配置） ----------
+    ai_voice_base_url: str = ""
+    ai_voice_api_key: str = ""
+
     # ---------- 登录限流 ----------
     login_max_failures: int = Field(default=5, ge=1)
     login_failure_window_seconds: int = Field(default=300, ge=1)
@@ -115,6 +119,16 @@ class Settings(BaseSettings):
     @property
     def tts_cache_dir(self) -> Path:
         return self.data_dir / "cache" / "tts"
+
+    @property
+    def effective_voice_base_url(self) -> str:
+        """语音（ASR/TTS）Base URL：优先 `AI_VOICE_BASE_URL`，留空回退 `AI_BASE_URL`。"""
+        return self.ai_voice_base_url.strip() or self.ai_base_url.strip()
+
+    @property
+    def effective_voice_api_key(self) -> str:
+        """语音（ASR/TTS）API Key：优先 `AI_VOICE_API_KEY`，留空回退 `AI_API_KEY`。"""
+        return self.ai_voice_api_key.strip() or self.ai_api_key.strip()
 
 
 @lru_cache(maxsize=1)
