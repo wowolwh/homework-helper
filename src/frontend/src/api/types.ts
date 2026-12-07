@@ -66,6 +66,20 @@ export interface KidHomeworkList {
   items: HomeworkItem[]
 }
 
+/** 孩子端语音问答响应（`T3.1` 契约 `VoiceAskOut`）。 */
+export interface VoiceAskResult {
+  /** `false` 表示没听清（`question_text` 为空，后端已给出温和提示语） */
+  recognized: boolean
+  question_text: string
+  answer_text: string
+  /** 命中的作业条目 ID，用于卡片高亮与自动滚动定位 */
+  matched_item_ids: number[]
+  /** 回答语音地址；云端 TTS 失败时为 `null` */
+  audio_url: string | null
+  /** `true` 表示需前端用 `window.speechSynthesis` 本地朗读 */
+  tts_fallback: boolean
+}
+
 /** 家长端近期未结历史日作业（`T2.1` 契约）。 */
 export interface PendingHistoryList {
   days: number
