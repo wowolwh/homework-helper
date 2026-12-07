@@ -37,13 +37,13 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    # 从 src/.env 读取 APP_DOMAIN 等变量；Caddyfile 的 {$APP_DOMAIN::80} 在留空时自动回退 :80
+    env_file:
+      - ../.env
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
-    environment:
-      # 留空时监听 :80（本地/临时验证）；填已解析域名则自动申请 Let's Encrypt 证书
-      APP_DOMAIN: ${APP_DOMAIN:-:80}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

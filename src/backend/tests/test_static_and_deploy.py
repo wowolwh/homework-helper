@@ -325,6 +325,10 @@ def test_compose_structure_and_memory_limits() -> None:
 
     caddy = services["caddy"]
     assert caddy["image"] == "caddy:2-alpine"
+    assert caddy["env_file"] == ["../.env"]
+    assert "environment" not in caddy or "APP_DOMAIN" not in caddy.get(
+        "environment", {}
+    )
     assert {"80:80", "443:443", "443:443/udp"} <= set(caddy["ports"])
     assert "./Caddyfile:/etc/caddy/Caddyfile:ro" in caddy["volumes"]
     assert "caddy_data:/data" in caddy["volumes"]
@@ -335,6 +339,20 @@ def test_compose_structure_and_memory_limits() -> None:
 
     assert "caddy_data" in compose["volumes"]
     assert "caddy_config" in compose["volumes"]
+
+
+def test_compose_caddy_reads_src_env_without_app_domain_override() -> None:
+    """P0 回归（T4.1-QA）：caddy 必须读取 src/.env，不得用 ${APP_DOMAIN:-:80} 覆盖。"""
+    raw = COMPOSE_FILE.read_text(encoding="utf-8")
+    compose = yaml.safe_load(raw)
+    caddy = compose["services"]["caddy"]
+
+    assert caddy["env_file"] == ["../.env"], "caddy 服务必须挂载 env_file: ../.env"
+    assert "environment" not in caddy, "caddy 不应再用 environment 覆盖 APP_DOMAIN"
+    assert "${APP_DOMAIN" not in raw, "compose 文件不得再插值 APP_DOMAIN"
+    assert "APP_DOMAIN:-:80" not in raw, "不得保留 ${APP_DOMAIN:-:80} 空默认覆盖"
+    # APP_DOMAIN 由容器环境变量注入，Caddyfile 自带留空回退 :80
+    assert "{$APP_DOMAIN::80}" in CADDYFILE.read_text(encoding="utf-8")
 
 
 def test_caddyfile_has_auto_https_body_limit_compression_and_proxy() -> None:
