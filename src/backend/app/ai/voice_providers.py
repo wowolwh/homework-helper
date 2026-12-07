@@ -190,26 +190,51 @@ def _no_match_answer(subject: str | None, asks_unfinished: bool) -> str:
 # 真实可配置模式：OpenAI 兼容 HTTP 调用
 # --------------------------------------------------------------------------- #
 class _ConfiguredVoiceProvider:
-    """共享 `Settings` 读取与配置校验（不出现任何硬编码地址/密钥）。"""
+    """共享 `Settings` 读取与配置校验（不出现任何硬编码地址/密钥）。
+
+    - 问答（`/chat/completions`）与视觉解析同属文本/多模态大模型，使用主
+      `AI_BASE_URL` / `AI_API_KEY`；
+    - 语音识别与语音合成（`/audio/*`）使用 `effective_voice_*`：优先
+      `AI_VOICE_BASE_URL` / `AI_VOICE_API_KEY`，留空自动回退主配置。
+    """
 
     def __init__(self, settings: Settings) -> None:
         self._api_key = (settings.ai_api_key or "").strip()
         self._base_url = (settings.ai_base_url or "").strip().rstrip("/")
+        self._voice_api_key = (settings.effective_voice_api_key or "").strip()
+        self._voice_base_url = (
+            (settings.effective_voice_base_url or "").strip().rstrip("/")
+        )
         self._chat_model = (settings.ai_chat_model or "").strip()
         self._asr_model = (settings.ai_asr_model or "").strip()
         self._tts_model = (settings.ai_tts_model or "").strip()
         self._tts_voice = (settings.ai_tts_voice or "").strip()
 
-    def _ensure_config(self, *, model: str) -> None:
-        if not self._api_key:
-            raise VoiceServiceError("未配置 AI_API_KEY，无法调用语音服务")
-        if not self._base_url:
-            raise VoiceServiceError("未配置 AI_BASE_URL，无法调用语音服务")
+    def _credentials(self, *, voice: bool) -> tuple[str, str]:
+        if voice:
+            return self._voice_base_url, self._voice_api_key
+        return self._base_url, self._api_key
+
+    def _ensure_config(self, *, model: str, voice: bool = False) -> None:
+        base_url, api_key = self._credentials(voice=voice)
+        if not api_key:
+            raise VoiceServiceError(
+                "未配置 AI_VOICE_API_KEY（或 AI_API_KEY），无法调用语音服务"
+                if voice
+                else "未配置 AI_API_KEY，无法调用语音服务"
+            )
+        if not base_url:
+            raise VoiceServiceError(
+                "未配置 AI_VOICE_BASE_URL（或 AI_BASE_URL），无法调用语音服务"
+                if voice
+                else "未配置 AI_BASE_URL，无法调用语音服务"
+            )
         if not model:
             raise VoiceServiceError("未配置语音模型名称，无法调用语音服务")
 
-    def _endpoint(self, path: str) -> str:
-        return f"{self._base_url}{path}"
+    def _endpoint(self, path: str, *, voice: bool = False) -> str:
+        base_url, _ = self._credentials(voice=voice)
+        return f"{base_url}{path}"
 
 
 class OpenAICompatibleSpeechRecognizer(
@@ -226,13 +251,13 @@ class OpenAICompatibleSpeechRecognizer(
         mock_transcript: str | None = None,
     ) -> str:
         del mock_transcript  # 真实 Provider 不使用测试注入口
-        self._ensure_config(model=self._asr_model)
+        self._ensure_config(model=self._asr_model, voice=True)
 
         try:
             async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
                 response = await client.post(
-                    self._endpoint("/audio/transcriptions"),
-                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    self._endpoint("/audio/transcriptions", voice=True),
+                    headers={"Authorization": f"Bearer {self._voice_api_key}"},
                     data={"model": self._asr_model},
                     files={
                         "file": (
@@ -334,7 +359,7 @@ class OpenAICompatibleSpeechSynthesizer(
     content_type = "audio/mpeg"
 
     async def synthesize(self, text: str) -> bytes:
-        self._ensure_config(model=self._tts_model)
+        self._ensure_config(model=self._tts_model, voice=True)
 
         payload = {
             "model": self._tts_model,
@@ -345,9 +370,9 @@ class OpenAICompatibleSpeechSynthesizer(
         try:
             async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
                 response = await client.post(
-                    self._endpoint("/audio/speech"),
+                    self._endpoint("/audio/speech", voice=True),
                     headers={
-                        "Authorization": f"Bearer {self._api_key}",
+                        "Authorization": f"Bearer {self._voice_api_key}",
                         "Content-Type": "application/json",
                     },
                     json=payload,
