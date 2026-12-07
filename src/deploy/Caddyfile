@@ -1,0 +1,23 @@
+# =============================================================================
+# 作业小助手 · Caddy 2 反向代理与自动 HTTPS
+# - APP_DOMAIN 留空 / :80 → 监听 80 端口直接反代（本地或临时验证）
+# - APP_DOMAIN=hw.example.com → 自动申请并续期 Let's Encrypt 证书，
+#   且自动将 HTTP 80 跳转到 HTTPS 443
+# =============================================================================
+{$APP_DOMAIN::80} {
+	# 压缩文本资源（HTML/JS/CSS/JSON）
+	encode zstd gzip
+
+	# 单次请求体上限 30MB：覆盖多张微信高清截图 + 15 秒语音上传
+	request_body {
+		max_size 30MB
+	}
+
+	# 反向代理到应用容器；保留真实客户端 IP 与协议，供 FastAPI proxy-headers 还原 https
+	reverse_proxy app:8000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		# 不缓冲响应，兼容图片/音频流式返回
+		flush_interval -1
+	}
+}

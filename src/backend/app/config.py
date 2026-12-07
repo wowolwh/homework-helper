@@ -16,6 +16,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # src/ 目录（本文件位于 src/backend/app/config.py）
 SRC_DIR = Path(__file__).resolve().parents[2]
 
+# 容器内默认静态前端目录：仅当该目录真实存在时才启用静态托管
+DEFAULT_STATIC_DIR = Path("/app/static")
+
+#: 生产环境启动时需要提醒替换的模板默认弱密钥（环境变量名 → 字段名/默认值）
+DEFAULT_WEAK_SECRETS: dict[str, tuple[str, str]] = {
+    "COOKIE_SECRET": ("cookie_secret", "change-me-to-random-32-chars"),
+    "PARENT_PASSWORD": ("parent_password", "123456"),
+    "KID_ACCESS_TOKEN": ("kid_access_token", "change-me-kid-token"),
+}
+
 # 家长设置口令后签发的会话 Cookie 有效期：30 天
 PARENT_SESSION_MAX_AGE = 30 * 24 * 60 * 60
 # 孩子平板通过配对 Token 激活后的会话 Cookie 有效期：365 天
@@ -37,6 +47,8 @@ class Settings(BaseSettings):
 
     # ---------- 数据与文件存储 ----------
     data_dir: Path = Path("./data")
+    # 静态前端目录：容器内 /app/static；本地开发留空即不启用静态托管
+    static_dir: Path | None = None
 
     # ---------- 鉴权 ----------
     cookie_secret: str = "change-me-to-random-32-chars"
@@ -62,6 +74,26 @@ class Settings(BaseSettings):
     @classmethod
     def _resolve_data_dir(cls, value: Path) -> Path:
         """相对路径以 src/ 为基准解析，避免受启动工作目录影响。"""
+        return value if value.is_absolute() else (SRC_DIR / value).resolve()
+
+    @field_validator("static_dir", mode="before")
+    @classmethod
+    def _blank_static_dir_means_disabled(cls, value: object) -> object:
+        """`.env` 中 `STATIC_DIR=` 留空视为未设置，避免被解析成当前目录。"""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("static_dir", mode="after")
+    @classmethod
+    def _resolve_static_dir(cls, value: Path | None) -> Path | None:
+        """显式配置按 src/ 解析；未设置时探测容器内 `/app/static`。
+
+        本地开发（`vite dev`）不存在该目录时静默返回 `None`，不启用静态托管，
+        因此完全不影响开发模式与既有测试。
+        """
+        if value is None:
+            return DEFAULT_STATIC_DIR if DEFAULT_STATIC_DIR.is_dir() else None
         return value if value.is_absolute() else (SRC_DIR / value).resolve()
 
     @property
@@ -92,6 +124,8 @@ def get_settings() -> Settings:
 
 
 __all__ = [
+    "DEFAULT_STATIC_DIR",
+    "DEFAULT_WEAK_SECRETS",
     "KID_SESSION_MAX_AGE",
     "PARENT_SESSION_MAX_AGE",
     "SRC_DIR",

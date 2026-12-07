@@ -1,0 +1,55 @@
+# =============================================================================
+# Docker 构建上下文（src/）忽略清单：加速构建并防止密钥/本地数据打入镜像
+# =============================================================================
+
+# 环境变量与密钥（保留模板）
+.env
+.env.*
+!.env.example
+
+# 本地数据与上传文件（容器内 /data 由卷挂载提供）
+data/
+uploads/
+storage/
+recordings/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# 依赖与缓存
+backend/.venv/
+backend/venv/
+backend/.pytest_cache/
+backend/.mypy_cache/
+backend/.ruff_cache/
+backend/*.egg-info/
+**/__pycache__/
+*.py[cod]
+*.pyc
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+node_modules/
+.npm/
+.pnpm-store/
+
+# 测试与工具产物
+backend/tests/
+coverage/
+htmlcov/
+.coverage
+*.log
+logs/
+tmp/
+temp/
+.tmp/
+*.tmp
+*.bak
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
